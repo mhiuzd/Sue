@@ -890,6 +890,7 @@ html.sa body{min-height:max(100vh,var(--scrh,100vh));box-sizing:border-box}
 .tmh{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;color:#fff;background:linear-gradient(100deg,var(--c1),color-mix(in srgb,var(--c1) 65%,#000));border-bottom:4px solid var(--c2);padding:9px 12px;box-sizing:border-box;border-radius:4px 4px 0 0;text-shadow:0 1px 2px #0009}button.tmh{cursor:pointer}.tmh span{display:flex;flex-direction:column}.tmh b{font:800 17px Montserrat,sans-serif}.tmh small{opacity:.9}.tmc .crest{background:#0f0d0bd9;border-radius:9px;padding:4px;box-sizing:border-box;flex:none}
 .tmall{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px;align-items:start}.tmall .tmc{margin:0;content-visibility:auto;contain-intrinsic-size:auto 860px}
 #tmrost{scroll-margin-top:calc(var(--hdh,70px) + 8px)}
+.expl{display:flex;flex-direction:column;gap:8px;margin:12px 0}.expl .btn{width:100%;margin:0}.expl .btn:disabled{opacity:.55}
 
 </style>
 </head>
@@ -3690,7 +3691,7 @@ if (typeof module !== 'undefined') module.exports = ENGINE;
   }
 
   // ---------- v21: Eigene Spielerbilder (pro Gerät, für alle Spielstände, bleiben offline gespeichert) ----------
-  let PLAYERIMG = {}; const PIMG_URL = {}; const pKeyC = new Map(); // PLAYERIMG: Name-Schlüssel → { n: Name, d: Bilddaten }
+  let PLAYERIMG = {}; const PIMG_URL = {}, PIMG_NEW = new Set(); const pKeyC = new Map(); // PLAYERIMG: Name-Schlüssel → { n: Name, d: Bilddaten }
   const IMG_OK = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
   const pKey = n => { let k = pKeyC.get(n); if (k == null) { k = norm(n); pKeyC.set(n, k); } return k; };
   function pimgUrl(k) { // kurze Blob-Adresse statt langer Bilddaten im HTML, damit Listen schnell bleiben
@@ -3698,16 +3699,32 @@ if (typeof module !== 'undefined') module.exports = ENGINE;
     try { const [h, b] = d.split(','); const bin = atob(b), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return PIMG_URL[k] = URL.createObjectURL(new Blob([u], { type: h.slice(5, h.indexOf(';')) })); } catch (e) { return d; }
   }
   function pimgSet(name, d) { const k = pKey(name); pimgDel(k); PLAYERIMG[k] = { n: name, d }; }
-  function pimgDel(k) { if (PIMG_URL[k]) { const u = PIMG_URL[k]; setTimeout(() => URL.revokeObjectURL(u), 3000); delete PIMG_URL[k]; } delete PLAYERIMG[k]; }
+  function pimgDel(k) { if (PIMG_URL[k]) { const u = PIMG_URL[k]; setTimeout(() => URL.revokeObjectURL(u), 3000); delete PIMG_URL[k]; } delete PLAYERIMG[k]; PIMG_NEW.add(k); }
+  // v25: jedes Bild liegt einzeln in der Datenbank (ein einziger großer Eintrag sprengt bei vielen Bildern das Limit)
   async function loadPlayerImg() {
-    await idbReady; let r = idb ? await idbReq('readonly', st => st.get('playerimg')) : null;
-    if (!r) { try { r = JSON.parse(localStorage.getItem('nba-mygm-playerimg') || 'null'); } catch (e) { } }
-    PLAYERIMG = r || {};
+    await idbReady; const R = {};
+    if (idb) {
+      const rg = IDBKeyRange.bound('pimg:', 'pimg:\uffff'), keys = (await idbReq('readonly', st => st.getAllKeys(rg))) || [];
+      for (let i = 0; i < keys.length; i += 60) { const part = keys.slice(i, i + 60), v = await idbReq('readonly', st => st.getAll(IDBKeyRange.bound(part[0], part[part.length - 1]))); (v || []).forEach((x, j) => { if (x && x.d) R[part[j].slice(5)] = x; }); }
+    }
+    let alt = idb ? await idbReq('readonly', st => st.get('playerimg')) : null, ls = false;
+    if (!alt) { try { alt = JSON.parse(localStorage.getItem('nba-mygm-playerimg') || 'null'); ls = !!alt; } catch (e) { } }
+    PLAYERIMG = Object.assign({}, alt || {}, R);
+    if (alt && idb) { Object.keys(alt).forEach(k => { if (!R[k]) PIMG_NEW.add(k); }); if (await savePlayerImg(true)) { if (ls) { try { localStorage.removeItem('nba-mygm-playerimg'); } catch (e) { } } else await idbReq('readwrite', st => st.delete('playerimg')); } }
   }
-  async function savePlayerImg() {
+  async function savePlayerImg(quiet) {
     await idbReady;
-    if (idb) { const ok = await idbReq('readwrite', st => st.put(PLAYERIMG, 'playerimg')); if (ok !== undefined) return true; }
-    try { localStorage.setItem('nba-mygm-playerimg', JSON.stringify(PLAYERIMG)); return true; } catch (e) { dialog('Die Bilder konnten nicht gespeichert werden (Speicher voll). Nach dem Neuladen wären sie weg.'); return false; }
+    const bad = () => { if (!quiet) dialog('Es konnten nicht alle Bilder gespeichert werden (Speicher voll). Nach dem Neuladen würden sie fehlen.'); return false; };
+    if (idb) {
+      const keys = [...PIMG_NEW];
+      for (let i = 0; i < keys.length; i += 40) {
+        const part = keys.slice(i, i + 40); part.forEach(k => PIMG_NEW.delete(k));
+        const ok = await idbReq('readwrite', st => { let q; part.forEach(k => { q = PLAYERIMG[k] ? st.put(PLAYERIMG[k], 'pimg:' + k) : st.delete('pimg:' + k); }); return { get result() { return true; } }; });
+        if (!ok) { part.forEach(k => PIMG_NEW.add(k)); return bad(); }
+      }
+      return true;
+    }
+    try { localStorage.setItem('nba-mygm-playerimg', JSON.stringify(PLAYERIMG)); return true; } catch (e) { return bad(); }
   }
   function fileToImage(file) { return new Promise(res => { const url = URL.createObjectURL(file), im = new Image(); im.onload = () => res(im); im.onerror = () => { URL.revokeObjectURL(url); res(null); }; im.src = url; }); }
   const PIMG_N = 320;
@@ -3748,18 +3765,37 @@ if (typeof module !== 'undefined') module.exports = ENGINE;
     await savePlayerImg(); const cut = l => l.slice(0, 12).join(', ') + (l.length > 12 ? ' und ' + (l.length - 12) + ' weitere' : '');
     ui.pimgMsg = (ok.length ? ok.length + ' Bild(er) zugeordnet: ' + cut(ok) + '. ' : '') + (miss.length ? 'Nicht erkannt: ' + cut(miss) + ' (Datei nach dem Spieler benennen, z. B. LeBron James.jpg, oder einzeln in der Spielerkarte auswählen).' : ''); render();
   }
-  async function exportImgs() {
-    const data = JSON.stringify({ type: 'mygm-bilder', v: 1, player: PLAYERIMG, team: TEAMIMG }), filename = 'mygm-bilder.json';
-    if (downloadsApi) { try { await downloadsApi.save({ filename, data }); } catch (e) { dialog('Export abgebrochen oder nicht möglich.'); } return; }
-    const blob = new Blob([data], { type: 'application/json' });
-    try { const f = new File([blob], filename, { type: 'application/json' }); if (matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  const PIMG_PART = 60e6; // größere Sammlungen werden auf mehrere Dateien verteilt
+  function exportImgs() {
+    const parts = [[]]; let len = 0; Object.keys(PLAYERIMG).forEach(k => { const l = PLAYERIMG[k].d.length + 80; if (len + l > PIMG_PART) { parts.push([]); len = 0; } parts[parts.length - 1].push(k); len += l; });
+    const many = parts.length > 1, d = document.createElement('div'); d.className = 'dlg';
+    d.innerHTML = `<div class="mbox"><p><b>Bilder exportieren</b></p><p class="hint">${many ? 'Es sind so viele Bilder, dass sie auf ' + parts.length + ' Dateien verteilt werden. Sichere jede einzeln. Beim Laden kannst du alle zusammen auswählen.' : 'Alle Spieler- und Teambilder in einer Datei.'}</p><div class="expl">${parts.map((p, i) => `<button class="btn primary" data-xp="${i}" disabled>${many ? 'Teil ' + (i + 1) : 'Datei'} wird vorbereitet …</button>`).join('')}</div><p class="hint" data-xm></p><div class="row"><button class="btn" data-n>Schließen</button></div></div>`;
+    document.body.appendChild(d); let zu = false; d.querySelector('[data-n]').onclick = e => { e.stopPropagation(); zu = true; d.remove(); };
+    const msg = t => { d.querySelector('[data-xm]').textContent = t; };
+    (async () => {
+      for (let i = 0; i < parts.length; i++) {
+        await new Promise(r => setTimeout(r, 40)); if (zu) return;
+        const T = i ? {} : TEAMIMG, str = [`{"type":"mygm-bilder","v":1,"team":${JSON.stringify(T)},"player":{`]; parts[i].forEach((k, j) => { if (PLAYERIMG[k]) str.push((j ? ',' : '') + JSON.stringify(k) + ':' + JSON.stringify(PLAYERIMG[k])); }); str.push('}}');
+        const filename = many ? 'mygm-bilder-' + (i + 1) + '.json' : 'mygm-bilder.json', blob = new Blob(str, { type: 'application/json' }), name = (many ? 'Teil ' + (i + 1) : 'Datei') + ' sichern (' + Math.max(1, Math.round(blob.size / 1e6)) + ' MB)';
+        const b = d.querySelector('[data-xp="' + i + '"]'); b.textContent = name; b.disabled = false;
+        b.onclick = async e => { // erst hier teilen/speichern: iOS erlaubt das nur direkt nach dem Antippen
+          e.stopPropagation(); msg('');
+          if (downloadsApi) { b.disabled = true; b.textContent = 'Einen Moment …'; try { await downloadsApi.save({ filename, data: await blob.text() }); b.textContent = '✓ ' + name; } catch (x) { b.textContent = name; msg('Export abgebrochen oder nicht möglich.'); } b.disabled = false; return; }
+          try { const f = new File([blob], filename, { type: 'application/json' }); if (matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }); b.textContent = '✓ ' + name; return; } } catch (x) { if (x && x.name === 'AbortError') return; }
+          const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); b.textContent = '✓ ' + name;
+        };
+      }
+    })();
   }
-  async function importImgs(file) {
-    let X; try { X = JSON.parse(await file.text()); } catch (e) { } if (!X || X.type !== 'mygm-bilder') return dialog('Das ist keine Bilder-Datei aus dem Spiel.');
-    let n = 0, m = 0; Object.values(X.player || {}).forEach(v => { if (v && typeof v.n === 'string' && IMG_OK.test(v.d)) { pimgSet(v.n, v.d); n++; } });
-    Object.entries(X.team || {}).forEach(([k, d]) => { if (S.teams[k] && IMG_OK.test(d)) { TEAMIMG[k] = d; m++; } });
-    await savePlayerImg(); if (m) await saveTeamImg(); ui.pimgMsg = 'Geladen: ' + n + ' Spielerbild(er) und ' + m + ' Teambild(er).'; render();
+  async function importImgs(files) {
+    let n = 0, m = 0, bad = 0;
+    for (const file of files) {
+      let X = null; try { X = JSON.parse(await file.text()); } catch (e) { } if (!X || X.type !== 'mygm-bilder') { bad++; continue; }
+      Object.values(X.player || {}).forEach(v => { if (v && typeof v.n === 'string' && IMG_OK.test(v.d)) { pimgSet(v.n, v.d); n++; } });
+      Object.entries(X.team || {}).forEach(([k, d]) => { if (S.teams[k] && IMG_OK.test(d)) { TEAMIMG[k] = d; m++; } });
+    }
+    if (bad && bad === files.length) return dialog('Das ist keine Bilder-Datei aus dem Spiel.');
+    const ok = await savePlayerImg(); if (m) await saveTeamImg(); ui.pimgMsg = 'Geladen: ' + n + ' Spielerbild(er) und ' + m + ' Teambild(er).' + (bad ? ' ' + bad + ' Datei(en) nicht lesbar.' : '') + (ok ? '' : ' Achtung: nicht alles konnte gespeichert werden.'); render();
   }
 
   let saveT = null;
@@ -4125,7 +4161,8 @@ if (typeof module !== 'undefined') module.exports = ENGINE;
     document.querySelectorAll('[data-pimgk]').forEach(b => b.onclick = e => { e.stopPropagation(); pimgDel(b.dataset.pimgk); ui.pimgMsg = ''; savePlayerImg().then(render); });
     const pia = $('#pimgall'); if (pia) pia.onchange = e => { e.stopPropagation(); if (pia.files.length) importPlayerImgs([...pia.files]); };
     const pix = $('#pimgexp'); if (pix) pix.onclick = e => { e.stopPropagation(); exportImgs(); };
-    const pii = $('#pimgimp'); if (pii) pii.onchange = e => { e.stopPropagation(); if (pii.files[0]) importImgs(pii.files[0]); };
+    const pii = $('#pimgimp'); if (pii) pii.onchange = e => { e.stopPropagation(); if (pii.files.length) importImgs([...pii.files]); };
+    const pimr = $('#pimgmore'); if (pimr) pimr.onclick = e => { e.stopPropagation(); ui.pimgAll = !ui.pimgAll; render(); };
     const pic = $('#pimgclear'); if (pic) pic.onclick = e => { e.stopPropagation(); dialog('Alle eigenen Spielerbilder entfernen?', () => { Object.keys(PLAYERIMG).forEach(pimgDel); ui.pimgMsg = ''; savePlayerImg().then(render); }, 'Entfernen'); };
     const tia = $('#timgall'); if (tia) tia.onchange = e => { e.stopPropagation(); if (tia.files.length) importTeamImgs([...tia.files]); };
     document.querySelectorAll('[data-timg]').forEach(inp => inp.onchange = e => { e.stopPropagation(); if (inp.files[0]) importTeamImgs([inp.files[0]], inp.dataset.timg); });
@@ -4849,10 +4886,10 @@ if (typeof module !== 'undefined') module.exports = ENGINE;
     return `<div class="mbox settings"><button class="mclose">✕</button><h3>Benachrichtigungen</h3><p class="hint">Was als Popup erscheinen soll. Ausgeschaltetes landet nur in den News. Rücktrittsentscheidungen kommen immer.</p>
       <div class="ntlist">${NT.map(([k, l]) => `<label class="nt"><input type="checkbox" data-nt="${k}" ${S.notify[k] ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
       <h3>Eigene Spielerbilder</h3><p class="hint">Ein einzelnes Bild fügst du in der Spielerkarte mit „Eigenes Bild“ ein. Hier kannst du mehrere auf einmal auswählen. Heißt die Datei wie der Spieler (z. B. LeBron James.jpg), wird sie automatisch zugeordnet. Das Spiel speichert eine eigene Kopie auf deinem Gerät, das Original kannst du danach löschen.</p>
-      <div class="row"><label class="btn primary">Mehrere Bilder auswählen<input type="file" accept="image/*" multiple id="pimgall" hidden></label>${Object.keys(PLAYERIMG).length + Object.keys(TEAMIMG).length ? '<button class="btn sm" id="pimgexp">Bilder exportieren</button>' : ''}<label class="btn sm">Bilder laden<input type="file" accept=".json,application/json" id="pimgimp" hidden></label>${Object.keys(PLAYERIMG).length ? '<button class="btn sm" id="pimgclear">Alle entfernen</button>' : ''}</div>
+      <div class="row"><label class="btn primary">Mehrere Bilder auswählen<input type="file" accept="image/*" multiple id="pimgall" hidden></label>${Object.keys(PLAYERIMG).length + Object.keys(TEAMIMG).length ? '<button class="btn sm" id="pimgexp">Bilder exportieren</button>' : ''}<label class="btn sm">Bilder laden<input type="file" accept=".json,application/json" multiple id="pimgimp" hidden></label>${Object.keys(PLAYERIMG).length ? '<button class="btn sm" id="pimgclear">Alle entfernen</button>' : ''}</div>
       <p class="hint">„Bilder exportieren“ macht eine Datei mit allen Spieler- und Teambildern. Als Backup oder für ein anderes Gerät: dort „Bilder laden“.</p>
       ${ui.pimgMsg ? `<p class="okbox">${esc(ui.pimgMsg)}</p>` : ''}
-      <div class="timggrid">${Object.entries(PLAYERIMG).sort((a, b) => a[1].n.localeCompare(b[1].n)).map(([k, v]) => `<div class="timg"><img src="${pimgUrl(k)}" width="40" height="40" alt=""><span><b>${esc(v.n)}</b></span><button class="mini warn" data-pimgk="${k}" aria-label="Entfernen">✕</button></div>`).join('')}</div>
+      <div class="timggrid">${Object.entries(PLAYERIMG).sort((a, b) => a[1].n.localeCompare(b[1].n)).slice(0, ui.pimgAll ? 1e9 : 30).map(([k, v]) => `<div class="timg"><img src="${pimgUrl(k)}" width="40" height="40" alt=""><span><b>${esc(v.n)}</b></span><button class="mini warn" data-pimgk="${k}" aria-label="Entfernen">✕</button></div>`).join('')}</div>${Object.keys(PLAYERIMG).length > 30 ? `<div class="row"><button class="btn sm" id="pimgmore">${ui.pimgAll ? 'Weniger anzeigen' : 'Alle ' + Object.keys(PLAYERIMG).length + ' anzeigen'}</button></div>` : ''}
       <h3>Eigene Teambilder</h3><p class="hint">Du kannst für jedes Team ein eigenes Bild auswählen. Es ersetzt das Wappen überall im Spiel, auch offline und in der Handy-App. Die Bilder bleiben auf deinem Gerät und gelten für alle Spielstände. Benennst du die Dateien nach dem Kürzel (z. B. LAL.png, BOS.png) oder Teamnamen (lakers.png), werden sie automatisch zugeordnet.</p>
       <div class="row"><label class="btn primary">Mehrere Bilder auswählen<input type="file" accept="image/*" multiple id="timgall" hidden></label>${Object.keys(TEAMIMG).length ? '<button class="btn sm" id="timgclear">Alle entfernen</button>' : ''}</div>
       ${ui.timgMsg ? `<p class="okbox">${esc(ui.timgMsg)}</p>` : ''}

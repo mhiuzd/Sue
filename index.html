@@ -880,6 +880,16 @@ select,input.num,input[type=text],input[type=search]{background:var(--card2)!imp
 .champ23{background:radial-gradient(circle at 50% 0,color-mix(in srgb,var(--c1) 85%,#fff 6%),#141210 70%)!important;overflow:hidden!important}.champ23 .mscroll{position:relative;z-index:2}.conf{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1}.conf i{position:absolute;top:-24px;animation:conf linear infinite}
 @keyframes conf{0%{transform:translate(0,-20px) rotate(0)}100%{transform:translate(var(--dx),105vh) rotate(760deg)}}@media(prefers-reduced-motion:reduce){.conf{display:none}}
 .ch-hero{text-align:center;padding:26px 14px 10px;color:#fff;text-shadow:0 2px 6px #0009}.ch-hero small{font-weight:800;letter-spacing:.14em}.ch-row{display:flex;justify-content:center;align-items:center;gap:20px;margin:12px 0}.ch-row .trophy{height:170px;width:auto}.ch-hero h1{font:400 clamp(58px,19vw,104px)/1 Anton,sans-serif;margin:0;color:#f6d77a}.ch-hero h2{font:800 22px Montserrat,sans-serif;margin:4px 0}.ch-sec{margin:14px;background:#141210c9;padding:12px;border-radius:4px}.ch-sec h4{margin:0 0 9px;color:#f6d77a}.ch-mvp{display:flex;gap:13px;align-items:center}.ch-mvp>div{display:flex;flex-direction:column}.ch-mvp b{font-size:19px}.ch-p{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)}.ch-p>div{flex:1;display:flex;flex-direction:column}.ch-p small{color:var(--mut)}.ch-p strong{font:400 24px Anton,sans-serif}.ch-p.fin strong{color:#f6d77a}
+/* v24 */
+html.sa{min-height:calc(100% + env(safe-area-inset-top))}
+html.sa body{min-height:max(100vh,var(--scrh,100vh));box-sizing:border-box}
+.bdock::after{content:"";position:absolute;left:0;right:0;top:100%;height:140px;background:#0c0b09;pointer-events:none}
+.rook{grid-template-columns:auto 1fr auto!important;border:0!important;border-left:5px solid var(--c2)!important;background:linear-gradient(100deg,var(--c1) 0 55%,color-mix(in srgb,var(--c1) 70%,#000))!important;padding:8px 12px 8px 8px!important;column-gap:12px!important;text-shadow:0 1px 2px #0009}.rook .ava{grid-row:1/3;grid-column:1}.rook b{grid-column:2;align-self:end}.rook small{grid-column:2!important;color:#fff!important;opacity:.9;align-self:start}.rook .ovr{grid-column:3!important;text-shadow:none}
+.pk .ava{flex:none}
+.tmpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:6px;margin-bottom:8px}.tmpick button{background:var(--card2);border:2px solid transparent;border-radius:4px;color:var(--mut);padding:6px 2px 4px;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer}.tmpick button.on{border-color:var(--acc);color:var(--txt)}.tmpick small{font-weight:700;font-size:11px}
+.tmh{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;color:#fff;background:linear-gradient(100deg,var(--c1),color-mix(in srgb,var(--c1) 65%,#000));border-bottom:4px solid var(--c2);padding:9px 12px;box-sizing:border-box;border-radius:4px 4px 0 0;text-shadow:0 1px 2px #0009}button.tmh{cursor:pointer}.tmh span{display:flex;flex-direction:column}.tmh b{font:800 17px Montserrat,sans-serif}.tmh small{opacity:.9}.tmc .crest{background:#0f0d0bd9;border-radius:9px;padding:4px;box-sizing:border-box;flex:none}
+.tmall{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px;align-items:start}.tmall .tmc{margin:0;content-visibility:auto;contain-intrinsic-size:auto 860px}
+#tmrost{scroll-margin-top:calc(var(--hdh,70px) + 8px)}
 
 </style>
 </head>
@@ -1055,6 +1065,7 @@ const ENGINE = (function () {
     const talentBonus = p.age <= 24 ? clamp((p.ovr - 70) * 0.15, 0, 3) : 0;
     return clamp(Math.round(p.ovr + room + talentBonus + gauss() * 1.5), p.ovr, 99);
   }
+  function potOf(p) { if (p.pot) return p.pot; const room = p.age >= 27 ? 0 : p.age <= 19 ? 12 : p.age <= 20 ? 10 : p.age <= 21 ? 8 : p.age <= 22 ? 6 : p.age <= 23 ? 4.5 : p.age <= 24 ? 3 : p.age <= 25 ? 2 : 1; const tb = p.age <= 24 ? clamp((p.ovr - 70) * 0.15, 0, 3) : 0; return p.age >= 27 ? p.ovr : clamp(Math.round(p.ovr + room + tb), p.ovr, 99); }
   function emptyStats() { return { g: 0, gs: 0, min: 0, pts: 0, orb: 0, drb: 0, ast: 0, stl: 0, blk: 0, tov: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, pm: 0 }; }
 
   function roster(S, tid) { return Object.values(S.players).filter(p => p.t === tid); }
@@ -3545,7 +3556,7 @@ const ENGINE = (function () {
   return {
     newLeague, setEraData, lineupOrder, posPen, formBoost, SLOT_POS, POSI, suggestedMinutes, dayOffset, seasonStart, simDay, simPlayIn, simPlayoffRound, runLottery, aiDraftOne, simDraftUntilUser, draftPlayer, availableProspects,
     PERS, persOf, moodWhy, autoPlan, planFor, previewPlans, userGameOffs, applyDayPlans, expMin, updateTeamDynamics, resolveTradeReq, BONUS_K, bonusProb, effVal, resolveTeamOpt, allStarWeekend, TEND, pushLegacyMove, resolveLegacyMove, startLegacy, legendOf, legacyTrain, legacyBadge, legacyBuy, legacySucceed, trainCost, tierName, tierNeed, ABIL, resolveRetire, ensure, pushAlert, badgeList, BADGES, BADGE_LV, rivalScore, rivalsOf, careerLeaders, scoutView, scoutPlayer, scoutLvl, setFocus, FOCUS, resolveMedia, maxOfferable, signBlock, simDayLive, REC_KEYS, startFreeAgency, startNewSeason, offerContract, offerInterest, extendContract, advanceFaDay, userOffer, withdrawOffer, userFaInterest, pendingCount, offerScore, tradeFinder, genIncomingOffer, tradeValidity, userValue, buildOffer, canExtend, autoResign, aiFreeAgency, askFor, canSign, evaluateTrade, executeTrade, playerValue, pickValue,
-    CSTY, coachOvr, coachOf, coachWants, hireCoach, extendCoach, coachAutoRun, retiredList, jerseyNo, careerOf, hofScore, teamScore, retireNumber, unretireNumber, retireCands, hallUpdate,
+    potOf, CSTY, coachOvr, coachOf, coachWants, hireCoach, extendCoach, coachAutoRun, retiredList, jerseyNo, careerOf, hofScore, teamScore, retireNumber, unretireNumber, retireCands, hallUpdate,
     liveBegin, liveStep, liveTimeout, liveDayGame, counterOffer, roster, standard, payroll, standings, rotation, lim, money, worth, teamName, dateLabel, perf, pickLabel, release, teamMode,
     askYears, seed, rnd, SIM, simGame, emptyStats, grp, enforceRoster, get rngState() { return rngState; }, set rngState(v) { rngState = v; }
   };
@@ -3579,6 +3590,9 @@ if (typeof module !== 'undefined') module.exports = ENGINE;
       const typing = () => { const a = document.activeElement; return !!(a && /INPUT|TEXTAREA/.test(a.tagName) && !/range|checkbox|radio|button|file/.test(a.type || '')); };
       const noteH = () => { if (!typing()) { const o = orient(); maxH[o] = Math.max(maxH[o], window.innerHeight); } };
       noteH();
+      // v24: iOS vermisst kurze Seiten falsch (ohne Statusleiste), dann hängt die Leiste zu hoch. Deshalb ist jede Seite mindestens bildschirmhoch.
+      const fullH = () => { const a = Math.max(screen.width, screen.height), b = Math.min(screen.width, screen.height); const f = orient() === 'p' ? a : b; const h = Math.abs(f - window.innerHeight) < 140 ? f : window.innerHeight; document.documentElement.style.setProperty('--scrh', h + 'px'); };
+      fullH(); addEventListener('resize', fullH); addEventListener('orientationchange', () => setTimeout(fullH, 350));
       const stuck = () => !typing() && maxH[orient()] - window.innerHeight > 4;
       const nudge = () => { const d = document.querySelector('.bdock'); if (!d) return; d.style.bottom = '1px'; void d.offsetHeight; requestAnimationFrame(() => { d.style.bottom = ''; }); };
       const heal = () => {
@@ -3921,15 +3935,15 @@ if (typeof module !== 'undefined') module.exports = ENGINE;
     return back + body + arm + chain + ears + head + front + eyes + brows + nose + mouth + specs;
   }
   function avatarSvg(p, z) {
-    const [c1, c2] = tc(S && S.teams && S.teams[p.t] ? p.t : (p.draft && p.draft.team) || '');
-    const num = jersey(p); const id = 'g' + (p.id || '') + '_' + z;
+    const [c1, c2] = tc(!S || (S.teams && S.teams[p.t]) ? p.t : (p.draft && p.draft.team) || '');
+    const num = jersey(p); const id = 'g' + (p.id || 'n' + hashNum(p.n + p.t)) + '_' + z;
     return `<svg class="ava" width="${z}" height="${z}" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2=".4" y2="1"><stop offset="0" stop-color="${shade(c1, .12)}"/><stop offset="1" stop-color="${shade(c1, -.45)}"/></linearGradient><clipPath id="c${id}"><rect width="100" height="100" rx="18"/></clipPath></defs>
       <g clip-path="url(#c${id})"><rect width="100" height="100" fill="url(#${id})"/><text x="50" y="74" text-anchor="middle" font-family="Anton,Montserrat,Arial,sans-serif" font-size="66" fill="#fff" opacity=".13">${esc(String(num))}</text>
       <g transform="translate(50 100) scale(1.13) translate(-50 -100)">${lookSvg(p, c1, c2, num)}</g></g></svg>`;
   }
   function avatar(p, size) {
     if (!p) return ''; const z = size || 40, k = pKey(p.n || ''); if (!PLAYERIMG[k]) return avatarSvg(p, z);
-    const [c1] = tc(S && S.teams && S.teams[p.t] ? p.t : (p.draft && p.draft.team) || ''); // eigenes Bild vor Teamfarbe
+    const [c1] = tc(!S || (S.teams && S.teams[p.t]) ? p.t : (p.draft && p.draft.team) || ''); // eigenes Bild vor Teamfarbe
     return `<svg class="ava" width="${z}" height="${z}" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="${shade(c1, -.15)}"/><image href="${pimgUrl(k)}" width="100" height="100" preserveAspectRatio="xMidYMid slice"/></svg>`;
   }
   function ring(v, label) {
@@ -3987,7 +4001,7 @@ if (typeof module !== 'undefined') module.exports = ENGINE;
         <div class="eras">${eras.filter(e => e.id === 'now' || e.named).map(e => `<button class="era ${e.id === eid ? 'on' : ''}" data-era="${e.id}"><b>${e.id === 'now' ? '2026' : e.id}</b><span>${esc(e.title)}</span></button>`).join('')}</div>
         <label class="erasel"><span>Jede Saison 2009/10 – 2026/27:</span><select id="erasel">${eras.map(e => `<option value="${e.id}" ${e.id === eid ? 'selected' : ''}>${e.id === 'now' ? '2026/27 · Aktuell (2K27)' : esc(seasonLbl(e.season)) + (e.top ? ' · Top-Rookie: ' + esc(e.top) : '')}</option>`).join('')}</select></label>
         <p class="eradesc">${esc(cur.desc)}${eid !== 'now' ? ' Ratings aus den echten Saisonstatistiken (Basketball-Reference), Potenzial aus der echten Karriere. Danach folgen die echten Draft-Klassen bis 2026. Salary Cap, Luxussteuer, Aprons, MLE und Minimum ändern sich jedes Jahr wie in echt.' : ''}</p>
-        ${ui.startMode === 'legacy' ? (() => { const rk = ds.players.filter(p => p.rk || (p.draft && p.draft.y === ds.season - 1)).sort((a, b) => (b.pot * 2 + b.ovr) - (a.pot * 2 + a.ovr)).slice(0, 12); return rk.length ? `<h2>Rookies dieser Saison</h2><p class="hint">Starte deine Legacy im echten Rookie-Jahr. Tippe einen Rookie an.</p><div class="rookgrid">${rk.map(p => `<button class="rook" data-rook="${esc(p.t)}|${esc(p.n)}" style="--c1:${tc(p.t)[0]}"><b>${esc(p.n)}</b><small>${esc(p.t)} · ${posL(p)} · ${p.age} J. · ${p.draft ? 'Pick #' + p.draft.no : 'Undrafted'}</small>${ovrB(p.ovr)}</button>`).join('')}</div>` : ''; })() : ''}
+        ${ui.startMode === 'legacy' ? (() => { const rk = ds.players.filter(p => p.rk || (p.draft && p.draft.y === ds.season - 1)).sort((a, b) => (E.potOf(b) * 2 + b.ovr) - (E.potOf(a) * 2 + a.ovr)).slice(0, 12); return rk.length ? `<h2>Rookies dieser Saison</h2><p class="hint">Starte deine Legacy im echten Rookie-Jahr. Tippe einen Rookie an.</p><div class="rookgrid">${rk.map(p => `<button class="rook" data-rook="${esc(p.t)}|${esc(p.n)}" style="--c1:${tc(p.t)[0]};--c2:${tc(p.t)[1]}">${avatar(p, 54)}<b>${esc(p.n)}</b><small>${esc(p.t)} · ${posL(p)} · ${p.age} J. · ${p.draft ? 'Pick #' + p.draft.no : 'Undrafted'}</small>${ovrB(p.ovr)}</button>`).join('')}</div>` : ''; })() : ''}
         <h2>Wähle dein Team</h2>
         ${[['E', 'Eastern Conference'], ['W', 'Western Conference']].map(([cf, cl]) => `<h3 class="confh">${cl}</h3><div class="teamgrid">${teams.filter(t => t.conf === cf).map(t => `
           <button class="teamcard" data-t="${t.id}" style="--c1:${tc(t.id)[0]};--c2:${tc(t.id)[1]}">
@@ -4014,7 +4028,7 @@ if (typeof module !== 'undefined') module.exports = ENGINE;
 
   // ---------- Hauptlayout ----------
   const OFF_PHASES = ['lottery', 'draft', 'resign', 'fa'];
-  const TABS = [['home', 'Übersicht'], ['offseason', 'Offseason'], ['roster', 'Kader'], ['schedule', 'Spielplan'], ['standings', 'Tabelle'], ['playoffs', 'Playoffs'], ['stats', 'Statistiken'], ['trade', 'Trades'], ['fa', 'Free Agents'], ['draft', 'Draft'], ['finance', 'Finanzen'], ['coach', 'Trainer'], ['hall', 'Ruhmeshalle'], ['league', 'Liga'], ['history', 'Historie'], ['news', 'News']];
+  const TABS = [['home', 'Übersicht'], ['offseason', 'Offseason'], ['roster', 'Kader'], ['schedule', 'Spielplan'], ['standings', 'Tabelle'], ['playoffs', 'Playoffs'], ['stats', 'Statistiken'], ['trade', 'Trades'], ['fa', 'Free Agents'], ['draft', 'Draft'], ['finance', 'Finanzen'], ['teams', 'Alle Kader'], ['coach', 'Trainer'], ['hall', 'Ruhmeshalle'], ['league', 'Liga'], ['history', 'Historie'], ['news', 'News']];
   function render() {
     if (!S) return startScreen();
     S.alerts = S.alerts || [];
@@ -4956,7 +4970,7 @@ if (typeof module !== 'undefined') module.exports = ENGINE;
     const d = document.createElement('div'); d.className = 'dlg';
     d.innerHTML = `<div class="mbox legpick"><h3>👑 Wähle deine Legende</h3><p class="hint">Du bist GM der ${esc(tid)} und gleichzeitig auf diesen einen Spieler fokussiert. Er entwickelt sich über XP statt über normale Rating-Steigerungen.</p>
       <label class="nt"><input type="checkbox" id="lreset"><span>Als Rookie neu starten (19 Jahre, OVR 62, Ratings zurückgesetzt)</span></label>
-      <div class="plist">${ps.map((p, i) => `<button class="pk ${p.n === hi ? 'hi' : ''}" data-leg="${i}"><span class="pkn"><b>${esc(p.n)}${p.rk ? ' <span class="tag r">Rookie</span>' : ''}</b><small>${posL(p)} · ${p.age} J. · ${p.draft ? 'Draft ' + p.draft.y + ' · Pick #' + p.draft.no : 'Undrafted'} · POT ${p.pot}</small></span>${ovrB(p.ovr)}</button>`).join('')}</div>
+      <div class="plist">${ps.map((p, i) => `<button class="pk ${p.n === hi ? 'hi' : ''}" data-leg="${i}">${avatar(p, 46)}<span class="pkn"><b>${esc(p.n)}${p.rk ? ' <span class="tag r">Rookie</span>' : ''}</b><small>${posL(p)} · ${p.age} J. · ${p.draft ? 'Draft ' + p.draft.y + ' · Pick #' + p.draft.no : 'Undrafted'} · POT ${p.pot || (p.age < 27 ? 'ca. ' : '') + E.potOf(p)}</small></span>${ovrB(p.ovr)}</button>`).join('')}</div>
       <div class="row end"><button class="btn" data-n>Abbrechen</button></div></div>`;
     document.body.appendChild(d);
     d.querySelector('[data-n]').onclick = () => d.remove();
@@ -5028,6 +5042,7 @@ if (typeof module !== 'undefined') module.exports = ENGINE;
       hubTile('stats', 'Statistiken', 'Ligaleader', '📈'),
       hubTile('history', 'Historie', 'Rekorde & Champions', '🏆'),
       hubTile('finance', 'Finanzen', 'Payroll ' + M(E.payroll(S, u)), '💰'),
+      hubTile('teams', 'Alle Kader', '30 Teams, alle Spieler', '👥'),
       hubTile('coach', 'Trainer', E.coachOf(S, u) ? esc(E.coachOf(S, u).n) : '–', '🧢'),
       hubTile('hall', 'Ruhmeshalle', 'Trikots & Hall of Fame', '🏛️'),
       hubTile('league', 'Liga', 'Awards & Drafts', '🌐')
@@ -5201,7 +5216,7 @@ if (typeof module !== 'undefined') module.exports = ENGINE;
     switch (tab) {
       case 'legacy': return vLegacy(); case 'home': return vHome(); case 'offseason': return vOffseason(); case 'roster': return vRoster(); case 'schedule': return vSchedule(); case 'standings': return vStandings();
       case 'playoffs': return vPlayoffs(); case 'stats': return vStats(); case 'trade': return vTrade(); case 'fa': return vFA(); case 'draft': return vDraft();
-      case 'finance': return vFinance(); case 'league': return vLeague(); case 'history': return vHistory(); case 'news': return vNews(); case 'coach': return vCoach(); case 'hall': return vHall();
+      case 'finance': return vFinance(); case 'league': return vLeague(); case 'history': return vHistory(); case 'news': return vNews(); case 'coach': return vCoach(); case 'teams': return vTeams(); case 'hall': return vHall();
     }
     return '';
   }
@@ -5394,6 +5409,7 @@ if (typeof module !== 'undefined') module.exports = ENGINE;
     fa: '<path d="M4 20l3-1 11-11-2-2L5 17z"/><path d="M14 6l2 2M4 4h7"/>', standings: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
     draft: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5M22 9v6"/>', stats: '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',
     history: '<path d="M3 12a9 9 0 103-6.7L3 8M3 3v5h5M12 7v5l3 2"/>', finance: '<path d="M12 2v20M17 6H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>',
+    teams: '<circle cx="8" cy="8" r="3"/><circle cx="16.5" cy="8" r="3"/><path d="M2.5 19c0-3.5 2.4-5.5 5.5-5.5s5.5 2 5.5 5.5M14 13.8c3.9-1 7.5 1 7.5 5.2"/>',
     coach: '<path d="M4 13a8 8 0 0116 0z"/><path d="M20 13h2.5M4 13v2h12"/><circle cx="12" cy="5" r="1"/>', hall: '<path d="M3 9l9-5 9 5zM5 9v9M10 9v9M14 9v9M19 9v9M3 20h18"/>',
     league: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>'
   };
@@ -5792,6 +5808,25 @@ if (typeof module !== 'undefined') module.exports = ENGINE;
       <h4>Schnitt pro Spiel</h4>${st.map(([l, f]) => line(l, per1(A, f), per1(B, f), c1)).join('')}${line('FG%', fg(A, 'fgm', 'fga'), fg(B, 'fgm', 'fga'), pc)}${line('3P%', fg(A, 'tpm', 'tpa'), fg(B, 'tpm', 'tpa'), pc)}
       <h4>Vertrag</h4>${line('Gehalt', a.sal[0] || null, b.sal[0] || null, M, -1)}${line('Jahre', a.sal.length, b.sal.length, id)}
       <h4>Karriere</h4>${line('Punkte', ka.pts, kb.pts, big)}${line('Rebounds', ka.reb, kb.reb, big)}${line('Assists', ka.ast, kb.ast, big)}${line('All-Star', ka.asg, kb.asg, id)}${line('MVP', ka.mvp, kb.mvp, id)}${line('Titel*', ka.ti, kb.ti, id)}<p class="hint">* Titel zählen ab Beginn deines Spielstands. Hat ein Spieler diese Saison noch nicht gespielt, siehst du seinen Schnitt aus der letzten.</p>` : '<p class="hint">Wähle zwei Spieler aus.</p>'}</div></div>`;
+  }
+
+  // ---------- v24: Alle Kader ----------
+  function teamRows(tid, small) {
+    const ord = E.lineupOrder(S, tid), list = ord.concat(E.roster(S, tid).filter(x => !ord.includes(x)).sort((a, b) => b.ovr - a.ovr));
+    return list.map((x, i) => `<div class="lmr ${i === 4 ? 'sep' : ''} ${x.inj ? 'injrow' : ''}">${avatar(x, small ? 32 : 44)}<div class="lmi"><b><a href="#" class="pl" data-pid="${x.id}" style="display:inline;padding:0;margin:0">${esc(x.n)}</a>${x.inj ? ' <span class="inj">🩹' + x.inj + '</span>' : ''}${x.two ? ' <span class="tag">2W</span>' : ''}</b><small>#${esc(String(jersey(x)))} · ${posL(x)} · ${x.age} J.${small ? '' : ' · POT ' + x.pot + ' · ' + M(x.sal[0] || 0) + ' · ' + x.sal.length + (x.sal.length === 1 ? ' Jahr' : ' Jahre')}</small></div>${ovrB(x.ovr)}</div>`).join('');
+  }
+  function vTeams() {
+    const all = ui.teamsAll, tid = S.teams[ui.teamsSel] ? ui.teamsSel : S.userTeam; const cf = c => Object.values(S.teams).filter(t => t.conf === c).sort((a, b) => a.city.localeCompare(b.city) || a.name.localeCompare(b.name));
+    viewBind = () => {
+      document.querySelectorAll('[data-tms]').forEach(b => b.onclick = () => { ui.teamsAll = b.dataset.tms === 'all'; render(); toTop(); });
+      document.querySelectorAll('[data-tsel]').forEach(b => b.onclick = () => { ui.teamsSel = b.dataset.tsel; ui.teamsAll = false; render(); const r = document.getElementById('tmrost'); if (r && r.getBoundingClientRect().top > innerHeight * .5) r.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
+      const tb = $('#tmtrade'); if (tb) tb.onclick = () => { clearTrade(); trade.partner = tid; ui.tradeMode = 'propose'; tab = 'trade'; render(); toTop(); };
+    };
+    const head = `<div class="row"><h3>Alle Kader</h3><button class="btn sm ${all ? '' : 'primary'}" data-tms="one">Ein Team</button><button class="btn sm ${all ? 'primary' : ''}" data-tms="all">Alle Teams</button></div>`;
+    if (all) return `<section class="card">${head}<p class="hint">Alle Spieler nach Teams. Name antippen für die Spielerkarte.</p></section>${[['E', 'Eastern Conference'], ['W', 'Western Conference']].map(([c, l]) => `<h3 class="confh">${l}</h3><div class="tmall">${cf(c).map(t => `<section class="card tmc" style="--c1:${tc(t.id)[0]};--c2:${tc(t.id)[1]}"><button class="tmh" data-tsel="${t.id}">${crest(t.id, 40)}<span><b>${esc(t.city)} ${esc(t.name)}</b><small>${recStr(t.id)} · ${E.roster(S, t.id).length} Spieler</small></span></button>${teamRows(t.id, true)}</section>`).join('')}</div>`).join('')}`;
+    const t = S.teams[tid], closed = (S.phase === 'regular' && S.day > S.tradeDeadline) || ['playin', 'playoffs'].includes(S.phase);
+    return `<section class="card">${head}${[['E', 'Eastern'], ['W', 'Western']].map(([c, l]) => `<h4>${l}</h4><div class="tmpick">${cf(c).map(x => `<button class="${x.id === tid ? 'on' : ''}" data-tsel="${x.id}" aria-label="${esc(x.city)} ${esc(x.name)}">${crest(x.id, 34)}<small>${x.id}</small></button>`).join('')}</div>`).join('')}</section>
+      <section class="card tmc" id="tmrost" style="--c1:${tc(tid)[0]};--c2:${tc(tid)[1]}"><div class="tmh">${crest(tid, 52)}<span><b>${esc(t.city)} ${esc(t.name)}</b><small>${recStr(tid)} · ${E.roster(S, tid).length} Spieler · Payroll ${M(E.payroll(S, tid))}</small></span></div>${tid !== S.userTeam && !closed ? `<button class="btn sm" id="tmtrade" style="margin:10px 0 2px">Trade mit den ${esc(t.name)}</button>` : ''}${teamRows(tid)}<p class="hint">Die ersten fünf sind die Startformation. Name antippen für die Spielerkarte.</p></section>`;
   }
 
   // ---------- v23: Trainer ----------

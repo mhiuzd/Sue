@@ -891,6 +891,8 @@ html.sa body{min-height:max(100vh,var(--scrh,100vh));box-sizing:border-box}
 .tmall{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px;align-items:start}.tmall .tmc{margin:0;content-visibility:auto;contain-intrinsic-size:auto 860px}
 #tmrost{scroll-margin-top:calc(var(--hdh,70px) + 8px)}
 .expl{display:flex;flex-direction:column;gap:8px;margin:12px 0}.expl .btn{width:100%;margin:0}.expl .btn:disabled{opacity:.55}
+.fcp{cursor:pointer;-webkit-tap-highlight-color:transparent}.fcp:active{filter:brightness(1.25)}.fcp:focus-visible{outline:2px solid var(--acc,#ff6a1a)}.pfoc .fsel{flex:1 1 180px;max-width:320px;min-height:42px;font-size:16px;padding:6px 10px}
+.trpb{flex-basis:100%;display:flex;align-items:center;gap:10px;font-size:13px}.trpb div{flex:1;height:8px;background:#ffffff1c;border-radius:4px;overflow:hidden}.trpb i{display:block;height:100%;background:#ff6a1a}.trpb b{min-width:38px;text-align:right}
 
 </style>
 </head>
@@ -1768,6 +1770,23 @@ const ENGINE = (function () {
     return out;
   }
   function planFor(S, off) { return (S.dplan && S.dplan[off]) || null; }
+  // v28: Trainingsfokus wirkt an jedem Trainingstag. Der Fortschritt sammelt sich langsam an, erst bei 1,0 steigt der Wert um einen Punkt.
+  const TR_KEYS = ['ins', 'out', 'ply', 'ath', 'def', 'reb'], TR_NAME = { ins: 'Inside', out: 'Outside', ply: 'Playmaking', ath: 'Athletik', def: 'Defense', reb: 'Rebound' }, TR_MAX = 4;
+  function trainRate(p, k) { // Fortschritt pro Trainingstag
+    const age = p.age <= 20 ? 0.105 : p.age <= 22 ? 0.095 : p.age <= 25 ? 0.075 : p.age <= 28 ? 0.055 : p.age <= 31 ? 0.038 : p.age <= 34 ? 0.022 : 0.012;
+    const w = OVRF[grp(p.pos)][TR_KEYS.indexOf(k)]; // Werte, die das OVR stark bewegen, steigen langsamer
+    return age * clamp((99 - p[k]) / 25, 0.1, 1) * clamp(0.22 / w, 0.5, 1) * (p.age <= 26 && p.ovr >= p.pot ? 0.45 : 1) * (p.ovr >= 95 ? 0.5 : 1);
+  }
+  function trainDay(S, p) {
+    const fk = (FOCUS[p.focus] || FOCUS.bal)[1], keys = fk.length ? fk : TR_KEYS, share = fk.length ? 1 : 0.3, out = [];
+    p.trP = p.trP || {}; p.trS = p.trS || {};
+    keys.forEach(k => {
+      if (p[k] >= 99 || (p.trS[k] || 0) >= TR_MAX) return;
+      p.trP[k] = (p.trP[k] || 0) + trainRate(p, k) * share * (0.6 + rnd() * 0.8); if (p.trP[k] < 1) return;
+      p.trP[k] -= 1; const raw = ovrRaw(p); p[k]++; p.trS[k] = (p.trS[k] || 0) + 1; p.trD = (p.trD || 0) + ovrRaw(p) - raw; recomputeOvr(p); p.pot = Math.max(p.pot || 0, p.ovr); out.push(TR_NAME[k] + ' ' + p[k]);
+    });
+    return out;
+  }
   function applyDayPlans(S, d) {
     if (S.phase !== 'regular' || !S.userTeam) return;
     S.dplan = S.dplan || {}; S.dlog = S.dlog || {};
@@ -1780,11 +1799,12 @@ const ENGINE = (function () {
       S.dlog[off] = plan + (set ? '' : '*');
       if (plan === 'rest') { f += 10; pb *= 0.95; continue; }
       // Training: etwas Frische, Chemie und Entwicklung junger Spieler, kleines Verletzungsrisiko
-      f += 2; pb = Math.min(6, pb + 0.6);
+      f += 2; pb = Math.min(6, pb + 0.6); const better = [];
       roster(S, S.userTeam).forEach(p => {
         if (isLeg(S, p) || p.inj > 0) return;
-        if (p.age <= 25 && p.ovr < p.pot && rnd() < 0.01) { p.ovrOff = (p.ovrOff || 0) + 1; recomputeOvr(p); news(S, p.n + ' hat sich im Training verbessert (+1 OVR, jetzt ' + p.ovr + ').'); }
+        const g = trainDay(S, p); if (g.length) better.push(p.n + ' (' + g.join(', ') + ')');
       });
+      if (better.length) news(S, '🏋️ Training: ' + better.join(' · ') + '.');
       if (rnd() < 0.003) {
         const pool = roster(S, S.userTeam).filter(p => p.inj <= 0 && !p.two);
         if (pool.length) { const p = pool[Math.floor(rnd() * pool.length)]; const games = 1 + Math.floor(rnd() * 3); p.inj = games; p.injName = 'Prellung (Training)'; pushAlert(S, { type: 'inj', pid: p.id, inj: p.injName, games }); news(S, p.n + ' hat sich im Training leicht verletzt und fällt ca. ' + games + ' Spiele aus.'); }
@@ -2167,7 +2187,8 @@ const ENGINE = (function () {
       const boost = p.age <= 26 ? gap * (p.age <= 22 ? 0.13 : 0.08) : 0;
       let delta = base + boost + gauss() * 1.6 - Math.max(0, p.inSeasonD || 0) * (p.age <= 27 ? 0.6 : 0.8) - Math.min(0, p.inSeasonD || 0) * 0.3;
       { const cc = coachOf(S, p.t); if (cc) delta += (cc.dev - 70) * (p.age <= 26 ? 0.02 : 0.006); }
-      delete p.inSeasonD; delete p.stSnap;
+      delta -= (p.trD || 0) * 0.5; // im Training schon Erreichtes zählt im Sommer zur Hälfte mit
+      delete p.inSeasonD; delete p.stSnap; delete p.trD; delete p.trS;
       if (delta > 0) delta *= clamp((99 - p.ovr) / 14, 0.1, 1); // Elite-Spieler wachsen langsamer
       if (p.age <= 26 && p.ovr + delta > p.pot + 1) delta = Math.max(0, p.pot + 1 - p.ovr) + gauss() * 0.5;
       delta = Math.round(delta);
@@ -3563,7 +3584,7 @@ const ENGINE = (function () {
 
   return {
     newLeague, setEraData, lineupOrder, posPen, formBoost, SLOT_POS, POSI, suggestedMinutes, dayOffset, seasonStart, simDay, simPlayIn, simPlayoffRound, runLottery, aiDraftOne, simDraftUntilUser, draftPlayer, availableProspects,
-    PERS, persOf, moodWhy, autoPlan, planFor, previewPlans, userGameOffs, applyDayPlans, expMin, updateTeamDynamics, resolveTradeReq, BONUS_K, bonusProb, effVal, resolveTeamOpt, allStarWeekend, TEND, pushLegacyMove, resolveLegacyMove, startLegacy, legendOf, legacyTrain, legacyBadge, legacyBuy, legacySucceed, trainCost, tierName, tierNeed, ABIL, resolveRetire, ensure, pushAlert, badgeList, BADGES, BADGE_LV, rivalScore, rivalsOf, careerLeaders, scoutView, scoutPlayer, scoutLvl, setFocus, FOCUS, resolveMedia, maxOfferable, signBlock, simDayLive, REC_KEYS, startFreeAgency, startNewSeason, offerContract, offerInterest, extendContract, advanceFaDay, userOffer, withdrawOffer, userFaInterest, pendingCount, offerScore, tradeFinder, genIncomingOffer, tradeValidity, userValue, buildOffer, canExtend, autoResign, aiFreeAgency, askFor, canSign, evaluateTrade, executeTrade, playerValue, pickValue,
+    PERS, persOf, moodWhy, autoPlan, planFor, previewPlans, userGameOffs, applyDayPlans, expMin, updateTeamDynamics, resolveTradeReq, BONUS_K, bonusProb, effVal, resolveTeamOpt, allStarWeekend, TEND, trainRate, TR_NAME, TR_MAX, pushLegacyMove, resolveLegacyMove, startLegacy, legendOf, legacyTrain, legacyBadge, legacyBuy, legacySucceed, trainCost, tierName, tierNeed, ABIL, resolveRetire, ensure, pushAlert, badgeList, BADGES, BADGE_LV, rivalScore, rivalsOf, careerLeaders, scoutView, scoutPlayer, scoutLvl, setFocus, FOCUS, resolveMedia, maxOfferable, signBlock, simDayLive, REC_KEYS, startFreeAgency, startNewSeason, offerContract, offerInterest, extendContract, advanceFaDay, userOffer, withdrawOffer, userFaInterest, pendingCount, offerScore, tradeFinder, genIncomingOffer, tradeValidity, userValue, buildOffer, canExtend, autoResign, aiFreeAgency, askFor, canSign, evaluateTrade, executeTrade, playerValue, pickValue,
     potOf, CSTY, coachOvr, coachOf, coachWants, hireCoach, extendCoach, coachAutoRun, retiredList, jerseyNo, careerOf, hofScore, teamScore, retireNumber, unretireNumber, retireCands, hallUpdate,
     liveBegin, liveStep, liveTimeout, liveDayGame, counterOffer, roster, standard, payroll, standings, rotation, lim, money, worth, teamName, dateLabel, perf, pickLabel, release, teamMode,
     askYears, seed, rnd, SIM, simGame, emptyStats, grp, enforceRoster, get rngState() { return rngState; }, set rngState(v) { rngState = v; }
@@ -4208,9 +4229,10 @@ if (typeof module !== 'undefined') module.exports = ENGINE;
     document.querySelectorAll('[data-talkp]').forEach(b => b.onclick = e => { e.stopPropagation(); const [pid, ch] = b.dataset.talkp.split(':'); E.resolveTradeReq(S, +pid, ch); ui.modal = null; save(); render(); });
     document.querySelectorAll('[data-talk]').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); openTalk(+b.dataset.talk); });
     document.querySelectorAll('[data-lv]').forEach(b => b.onclick = e => { e.stopPropagation(); liveAction(b.dataset.lv); });
-    document.querySelectorAll('[data-focus]').forEach(sl => { sl.onclick = e => e.stopPropagation(); sl.onchange = e => { e.stopPropagation(); E.setFocus(S, +sl.dataset.focus, sl.value); save(); }; });
+    document.querySelectorAll('[data-focus]').forEach(sl => { sl.onclick = e => e.stopPropagation(); sl.onchange = e => { e.stopPropagation(); E.setFocus(S, +sl.dataset.focus, sl.value); save(); if (sl.closest('.pcard')) { const b = sl.closest('.mbox'), y = b ? b.scrollTop : 0, my = $('#modal').scrollTop; showPlayer(+sl.dataset.focus); const n = $('.pcard'); if (n) n.scrollTop = y; $('#modal').scrollTop = my; } }; });
     document.querySelectorAll('[data-scout]').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); const r = E.scoutPlayer(S, +b.dataset.scout); if (!r.ok) return dialog(r.why); save(); if (ui.modal && ui.modal.includes('pcard')) showPlayer(+b.dataset.scout); else render(); });
     document.querySelectorAll('[data-tb]').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); const id = +b.dataset.tb; S.block = S.block || []; S.block = S.block.includes(id) ? S.block.filter(x => x !== id) : S.block.concat([id]); save(); showPlayer(id); });
+    document.querySelectorAll('[data-fcp]').forEach(d => { d.onclick = e => { e.preventDefault(); e.stopPropagation(); showPlayer(+d.dataset.fcp); }; d.onkeydown = e => { if (e.key === 'Enter') d.onclick(e); }; });
     document.querySelectorAll('a.pl').forEach(a => a.onclick = e => { e.preventDefault(); showPlayer(+a.dataset.pid); });
     document.querySelectorAll('[data-moodlist]').forEach(el => el.onclick = e => { e.preventDefault(); e.stopPropagation(); ui.modal = moodListHTML(); render(); });
     document.querySelectorAll('[data-tv]').forEach(el => el.onclick = e => { e.preventDefault(); e.stopPropagation(); showTeam(el.dataset.tv); });
@@ -5123,6 +5145,11 @@ if (typeof module !== 'undefined') module.exports = ENGINE;
     return `<div class="hub">${hero}<div class="hubgrid">${tiles.join('')}</div></div>`;
   }
 
+  function focusInfo(p) { // v28: Fortschritt bis zum nächsten Punkt + Ausbeute dieser Saison
+    const fk = (E.FOCUS[p.focus] || E.FOCUS.bal)[1], got = Object.entries(p.trS || {}).map(([k, n]) => '+' + n + ' ' + E.TR_NAME[k]).join(', '), k = fk[0];
+    const full = k && (p[k] >= 99 || ((p.trS || {})[k] || 0) >= E.TR_MAX), w = k ? Math.round(Math.min(1, (p.trP || {})[k] || 0) * 100) : 0;
+    return `${k ? `<div class="trpb"><span>${full ? E.TR_NAME[k] + ': ' + (p[k] >= 99 ? 'Maximum erreicht' : 'mehr geht diese Saison nicht') : 'Bis ' + E.TR_NAME[k] + ' ' + (p[k] + 1)}</span><div><i style="width:${full ? 100 : w}%"></i></div><b>${full ? '✓' : w + ' %'}</b></div>` : ''}<small class="hint">Wirkt an jedem Trainingstag und im Sommer.${k ? '' : ' „Ausgewogen“ verbessert alles ein bisschen, aber langsamer.'} ${got ? 'Diese Saison im Training: ' + got + '.' : ''}</small>`;
+  }
   function focusSel(p) { return `<select class="fsel" data-focus="${p.id}">${Object.entries(E.FOCUS).map(([k, v]) => `<option value="${k}" ${(p.focus || 'bal') === k ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>`; }
 
   // ---------- Avatar-Editor (Spieler ab 85) ----------
@@ -5377,10 +5404,10 @@ if (typeof module !== 'undefined') module.exports = ENGINE;
       <div class="row"><h3>Kader</h3><select id="rteam">${Object.values(S.teams).sort((a, b) => a.city.localeCompare(b.city)).map(t => `<option value="${t.id}" ${t.id === tid ? 'selected' : ''}>${esc(t.city)} ${esc(t.name)}</option>`).join('')}</select>
       ${mine ? '<button class="btn sm" id="autorot">Rotation automatisch</button>' : ''}<button class="btn sm" data-look="0">Avatar-Editor (85+)</button></div>
       ${mine ? chemPanel() : ''}
-      ${mine ? '<p class="hint dsk">Training: Der Fokus bestimmt, welche Attribute sich in der Offseason stärker entwickeln (bei älteren Spielern: welche weniger abbauen).</p>' : ''}
+      ${mine ? '<p class="hint dsk">Training: Der Fokus bestimmt, welcher Wert an Trainingstagen langsam steigt und sich im Sommer stärker entwickelt (bei älteren Spielern: welcher weniger abbaut).</p>' : ''}
       ${mine ? '<p class="hint">Plätze 1–5 = Starting Five mit festen Positionen: 1 PG, 2 SG, 3 SF, 4 PF, 5 C. Steht ein Spieler auf der falschen Position, spielt er dort schlechter (eine daneben −1, zwei daneben −5, weiter weg −8 OVR, nur er selbst). 🔥 = heiße Serie (+1 bis +3), 🧊 = Formtief (−3 bis −5). Mit ▲▼ änderst du die Reihenfolge, mit den Reglern die Minuten.</p>' + minutesPanel(r) : ''}
       <div class="scroll desk"><table class="t roster">
-        <tr><th></th><th>Spieler</th><th>Pos</th><th>Alter</th><th>OVR</th><th></th><th>POT</th><th title="Inside">INS</th><th title="Outside">OUT</th><th title="Playmaking">PLY</th><th title="Athletik">ATH</th><th title="Defense">DEF</th><th title="Rebound">REB</th><th>Badges</th>${mine ? '<th>Stimmung</th><th title="Trainingsfokus für die Offseason-Entwicklung">Training</th>' : ''}<th>Min</th><th>PPG</th><th>RPG</th><th>APG</th><th>Gehalt</th><th>Jahre</th><th></th></tr>
+        <tr><th></th><th>Spieler</th><th>Pos</th><th>Alter</th><th>OVR</th><th></th><th>POT</th><th title="Inside">INS</th><th title="Outside">OUT</th><th title="Playmaking">PLY</th><th title="Athletik">ATH</th><th title="Defense">DEF</th><th title="Rebound">REB</th><th>Badges</th>${mine ? '<th>Stimmung</th><th title="Trainingsfokus für Trainingstage und Offseason">Training</th>' : ''}<th>Min</th><th>PPG</th><th>RPG</th><th>APG</th><th>Gehalt</th><th>Jahre</th><th></th></tr>
         ${r.map((p, i) => `<tr class="${i === 4 ? 'sep' : ''} ${p.inj ? 'injrow' : ''}">
           <td>${mine ? `<button class="mini" data-up="${p.id}">▲</button><button class="mini" data-down="${p.id}">▼</button>` : (i + 1)}</td>
           <td>${plink(p)}${p.isLegend ? ' <span class="tag leg">👑 Legende</span>' : ''}${p.farewell ? ' <span class="tag r">Farewell Tour</span>' : ''}${p.two ? ' <span class="tag">2-Way</span>' : ''}${p.rookie ? ' <span class="tag r">R</span>' : ''}${p.inj ? ' <span class="inj" title="' + esc(p.injName) + '">🩹' + p.inj + '</span>' : ''}</td>
@@ -5550,7 +5577,7 @@ if (typeof module !== 'undefined') module.exports = ENGINE;
       <div class="calgrid">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(d => `<div class="dh">${d}</div>`).join('')}${cells}</div>
       <div class="calfoot"><span>Bilanz: <b>${t.w}–${t.l}</b></span><span>Heim: <b>${t.hw}–${t.hl}</b></span><span>Auswärts: <b>${t.w - t.hw}–${t.l - t.hl}</b></span><span>Diff: <b>${t.w + t.l ? f1((t.pf - t.pa) / (t.w + t.l)) : '–'}</b></span><span>Frische: <b class="${(S.fresh ?? 88) < 70 ? 'neg' : ''}">${Math.round(S.fresh ?? 88)}</b></span><span class="legend"><i class="lg away"></i>Auswärts <i class="lg home"></i>Heim</span></div>
       <p class="hint">Gespielte Partien anklicken für den Boxscore (nur deine Spiele). Gegner-Logo antippen für Kader & Trade.</p>
-      <p class="hint">Freie Tage: <b>Ruhe</b> (Trikot mit Batterie) bringt Frische zurück. <b>Training</b> (Klemmbrett) bringt etwas Chemie und kann junge Spieler verbessern, kostet aber Frische und hat ein kleines Verletzungsrisiko. Frische wirkt sich auf die Leistung deines Teams aus. „A“ = automatisch gewählt, das passiert auch beim Überspringen. Antippen ändert: Auto → Ruhe → Training → Auto.</p></section>`;
+      <p class="hint">Freie Tage: <b>Ruhe</b> (Trikot mit Batterie) bringt Frische zurück. <b>Training</b> (Klemmbrett) bringt etwas Chemie und verbessert deine Spieler langsam in ihrem Trainingsfokus (den stellst du im Kader oder auf der Spielerkarte ein). Junge Spieler lernen schneller. Es bringt weniger Frische als Ruhe und hat ein kleines Verletzungsrisiko. Frische wirkt sich auf die Leistung deines Teams aus. „A“ = automatisch gewählt, das passiert auch beim Überspringen. Antippen ändert: Auto → Ruhe → Training → Auto.</p></section>`;
   }
 
   // Tabelle
@@ -5705,7 +5732,7 @@ if (typeof module !== 'undefined') module.exports = ENGINE;
   function fcard(it) {
     if (it.k) { const k = it.k; return `<div class="fc">${crest(k.orig, 70)}<div class="fcb"><div class="fct">${pickName(k).toUpperCase()} | ${k.orig} | ${stars(pickStarsOvr(k), true)}</div><div class="fcs"><div><span>PICK</span><b>${k.y}</b></div><div><span>SCHUTZ</span><b>${k.note ? 'ja' : 'keiner'}</b></div></div></div></div>`; }
     const p = it.p; const tot = p.sal.reduce((a, x) => a + x, 0);
-    return `<div class="fc">${avatar(p, 70)}<div class="fcb"><div class="fct">${esc(p.n.toUpperCase())} | ${posL(p)} | ${stars(p.ovr, true)}</div><div class="fcs"><div><span>OVR</span><b>${p.ovr}</b></div><div><span>GEHALT</span><b>${M(p.sal[0] || 0)}</b></div><div><span>GESAMT</span><b>${p.sal.length} J. | ${M(tot)}</b></div><div><span>ALTER</span><b>${p.age}</b></div></div></div></div>`;
+    return `<div class="fc fcp" role="button" tabindex="0" data-fcp="${p.id}" aria-label="${esc(p.n)} ansehen">${avatar(p, 70)}<div class="fcb"><div class="fct">${esc(p.n.toUpperCase())} | ${posL(p)} | ${stars(p.ovr, true)}</div><div class="fcs"><div><span>OVR</span><b>${p.ovr}</b></div><div><span>GEHALT</span><b>${M(p.sal[0] || 0)}</b></div><div><span>GESAMT</span><b>${p.sal.length} J. | ${M(tot)}</b></div><div><span>ALTER</span><b>${p.age}</b></div></div></div></div>`;
   }
   function offerCols(o) {
     const side = (pids, ks) => pids.map(id => fcard({ p: S.players[id] })).join('') + ks.map(i => fcard({ k: S.picks[i] })).join('');
@@ -5948,7 +5975,7 @@ if (typeof module !== 'undefined') module.exports = ENGINE;
 
   // Spieler-Detail
   function showPlayer(pid) {
-    const p = S.players[pid];
+    const p = S.players[pid]; if (ui.alertOpen) ui.alertOpen = false; // Popup (z. B. Trade-Angebot) bleibt offen und kommt nach dem Schließen wieder
     const row = (lbl, st) => st && st.g ? `<tr><td>${lbl}</td><td>${st.g}</td><td>${f1(st.min / st.g)}</td><td>${f1(st.pts / st.g)}</td><td>${f1((st.orb + st.drb) / st.g)}</td><td>${f1(st.ast / st.g)}</td><td>${f1(st.stl / st.g)}</td><td>${f1(st.blk / st.g)}</td><td>${pct(st.fgm, st.fga)}</td><td>${pct(st.tpm, st.tpa)}</td><td>${pct(st.ftm, st.fta)}</td></tr>` : '';
     const [c1, c2] = tc(S.teams[p.t] ? p.t : '');
     const sv = E.scoutView(S, p); const own = p.t === S.userTeam; const why = p.t === 'FA' ? E.signBlock(S, p) : null;
@@ -5963,10 +5990,10 @@ if (typeof module !== 'undefined') module.exports = ENGINE;
         <div class="phero-ovr">${sv.exact ? `<div class="bigovr ${ovrCls(p.ovr)}">${p.ovr}</div><span>OVR</span>${stars(p.ovr)}<div class="potv">POT ${p.pot}</div>` : `<div class="bigovr rng">${rng2(sv.o)}</div><span>OVR (geschätzt)</span><div class="potv">POT ${rng2(sv.p)}</div><div>${scoutDots(sv.lvl)}</div><button class="btn sm primary" data-scout="${p.id}" ${S.scoutPts < 1 ? 'disabled' : ''}>Scouten (${S.scoutPts} Pkt.)</button>`}${own && !p.isLegend ? `<button class="btn sm" data-tb="${p.id}">${(S.block || []).includes(p.id) ? 'Vom Trade-Block nehmen' : 'Auf den Trade-Block'}</button>` : ''}${sv.exact ? `<button class="btn sm" data-cmp="${p.id}">Vergleichen</button>` : ''}${lookOK(p) ? `<button class="btn sm" data-look="${p.id}">Avatar bearbeiten</button>` : ''}${E.canExtend(S, p) ? `<button class="btn sm primary" data-neg="${p.id}" data-mode="ext">Verlängern</button>` : ''}${p.t === 'FA' && ['fa', 'regular', 'resign'].includes(S.phase) ? (why ? `<button class="btn sm" disabled>Nicht möglich</button><small class="why">${esc(why)}</small>` : `<button class="btn sm primary" data-neg="${p.id}" data-mode="sign">Verhandeln</button>`) : ''}</div>
       </div>
       <div class="psec posset"><span>Position</span>${posOptions(p).map(x => `<button class="btn sm ${x === p.pos ? 'primary' : ''}" data-setpos="${p.id}:${x}">${x}${x === (p.opos || p.pos) ? ' (echt)' : ''}</button>`).join('')}<small class="hint">Nur eine Nachbarposition. Zählt für die Startplätze, Ratings bleiben gleich.</small></div>
+      ${own && !p.isLegend ? `<div class="psec posset pfoc"><span>Trainingsfokus</span>${focusSel(p)}${focusInfo(p)}</div>` : ''}
       ${sv.lvl >= 2 ? `<div class="rings">${ring(p.ins, 'Inside')}${ring(p.out, 'Outside')}${ring(p.ply, 'Playmaking')}${ring(p.ath, 'Athletik')}${ring(p.def, 'Defense')}${ring(p.reb, 'Rebound')}</div>` : '<p class="hint" style="padding:0 18px">Attribute erst ab Scouting-Stufe 2 sichtbar.</p>'}
       ${S.teams[p.t] ? `<div class="psec pinfo"><div><span>Persönlichkeit</span><b>${esc(E.PERS[E.persOf(p)][0])}</b><small>${esc(E.PERS[E.persOf(p)][1])}</small></div>${own ? `<div><span>Stimmung</span><b>${moodFace(p)} ${p.happy ?? 60}/100</b><small>Vertrauen ${p.trust ?? 50}/100</small></div>` : ''}<div><span>Vertrag</span><b>${p.sal.length} J.${p.copt ? ' · ' + (p.copt === 'PO' ? 'Player Option' : 'Team Option') : ''}${p.ntc ? ' · NTC' : ''}</b><small>${p.bonus ? 'Bonus ' + M(p.bonus.amt) + ' bei ' + E.BONUS_K[p.bonus.k] : 'kein Bonus'}</small></div><div><span>All-Star</span><b>${p.asg || 0}×</b><small>${p.promise ? '🤝 Versprechen läuft' : ''}</small></div></div>${own ? `<div class="psec"><ul class="why2">${E.moodWhy(S, p).map(x => `<li class="${x[1] > 0 ? 'pos' : x[1] < 0 ? 'neg' : ''}">${esc(x[0])}</li>`).join('')}</ul>${!p.isLegend ? `<button class="btn sm" data-talk="${p.id}">Gespräch führen</button>` : ''}</div>` : ''}` : ''}
       ${sv.exact ? `<div class="psec"><h4>Badges</h4>${badgeChips(p)}</div>` : ''}
-      ${own && !p.isLegend ? `<div class="psec"><h4>Trainingsfokus</h4>${focusSel(p)} <span class="hint">wirkt in der Offseason</span></div>` : ''}
       ${p.t !== 'DRAFT' ? `<div class="psec charts">${lineChart(seasons.map(x => ({ x: x.x, y: x.ovr })), 'OVR-Verlauf', v => Math.round(v))}${lineChart(seasons.filter(x => x.ppg != null).map(x => ({ x: x.x, y: x.ppg })), 'Punkte pro Spiel', v => f1(v))}</div>` : ''}
       <div class="scroll"><table class="t sm"><tr><th>Saison</th><th>G</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>FG%</th><th>3P%</th><th>FT%</th></tr>
       ${p.car.map(c => row(c.s + ' ' + c.t + ' (' + c.ovr + ')', c.st) + (c.pst ? row(c.s + ' Playoffs', c.pst) : '')).join('')}${row(seasonStr() + ' (aktuell)', p.st)}${p.pst ? row('Playoffs (aktuell)', p.pst) : ''}</table></div></div>`;

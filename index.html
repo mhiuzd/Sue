@@ -2530,7 +2530,14 @@ const ENGINE = (function () {
     return { ok: true };
   }
   // offer: {a: teamA, b: teamB, ap: [pids von A], bp: [pids von B], ak: [pickIdx von A], bk: [pickIdx von B]}
+  // v29: gehören alle Spieler und Picks noch den beiden Teams? (sonst stammt das Angebot aus einem alten Stand)
+  function offerLive(S, o) {
+    return !!(o && o.a !== o.b && S.teams[o.a] && S.teams[o.b]) && (o.a === S.userTeam || o.b === S.userTeam)
+      && o.ap.every(id => S.players[id] && S.players[id].t === o.a) && o.bp.every(id => S.players[id] && S.players[id].t === o.b)
+      && o.ak.every(i => S.picks[i] && S.picks[i].owner === o.a) && o.bk.every(i => S.picks[i] && S.picks[i].owner === o.b);
+  }
   function evaluateTrade(S, o) {
+    if (!offerLive(S, o)) return { ok: false, why: 'Das Angebot ist nicht mehr aktuell, weil sich ein Kader geändert hat.' };
     if (S.phase === 'regular' && S.day > S.tradeDeadline) return { ok: false, why: 'Die Trade Deadline ist vorbei.' };
     if (['playin', 'playoffs'].includes(S.phase)) return { ok: false, why: 'Während der Playoffs sind keine Trades möglich.' };
     if (S.mode === 'legacy' && S.legacy && (o.ap.includes(S.legacy.pid) || o.bp.includes(S.legacy.pid))) return { ok: false, why: 'Deine Legende kann nicht getradet werden.' };
@@ -3584,7 +3591,7 @@ const ENGINE = (function () {
 
   return {
     newLeague, setEraData, lineupOrder, posPen, formBoost, SLOT_POS, POSI, suggestedMinutes, dayOffset, seasonStart, simDay, simPlayIn, simPlayoffRound, runLottery, aiDraftOne, simDraftUntilUser, draftPlayer, availableProspects,
-    PERS, persOf, moodWhy, autoPlan, planFor, previewPlans, userGameOffs, applyDayPlans, expMin, updateTeamDynamics, resolveTradeReq, BONUS_K, bonusProb, effVal, resolveTeamOpt, allStarWeekend, TEND, trainRate, TR_NAME, TR_MAX, pushLegacyMove, resolveLegacyMove, startLegacy, legendOf, legacyTrain, legacyBadge, legacyBuy, legacySucceed, trainCost, tierName, tierNeed, ABIL, resolveRetire, ensure, pushAlert, badgeList, BADGES, BADGE_LV, rivalScore, rivalsOf, careerLeaders, scoutView, scoutPlayer, scoutLvl, setFocus, FOCUS, resolveMedia, maxOfferable, signBlock, simDayLive, REC_KEYS, startFreeAgency, startNewSeason, offerContract, offerInterest, extendContract, advanceFaDay, userOffer, withdrawOffer, userFaInterest, pendingCount, offerScore, tradeFinder, genIncomingOffer, tradeValidity, userValue, buildOffer, canExtend, autoResign, aiFreeAgency, askFor, canSign, evaluateTrade, executeTrade, playerValue, pickValue,
+    PERS, persOf, moodWhy, autoPlan, planFor, previewPlans, userGameOffs, applyDayPlans, expMin, updateTeamDynamics, resolveTradeReq, BONUS_K, bonusProb, effVal, resolveTeamOpt, allStarWeekend, TEND, offerLive, trainRate, TR_NAME, TR_MAX, pushLegacyMove, resolveLegacyMove, startLegacy, legendOf, legacyTrain, legacyBadge, legacyBuy, legacySucceed, trainCost, tierName, tierNeed, ABIL, resolveRetire, ensure, pushAlert, badgeList, BADGES, BADGE_LV, rivalScore, rivalsOf, careerLeaders, scoutView, scoutPlayer, scoutLvl, setFocus, FOCUS, resolveMedia, maxOfferable, signBlock, simDayLive, REC_KEYS, startFreeAgency, startNewSeason, offerContract, offerInterest, extendContract, advanceFaDay, userOffer, withdrawOffer, userFaInterest, pendingCount, offerScore, tradeFinder, genIncomingOffer, tradeValidity, userValue, buildOffer, canExtend, autoResign, aiFreeAgency, askFor, canSign, evaluateTrade, executeTrade, playerValue, pickValue,
     potOf, CSTY, coachOvr, coachOf, coachWants, hireCoach, extendCoach, coachAutoRun, retiredList, jerseyNo, careerOf, hofScore, teamScore, retireNumber, unretireNumber, retireCands, hallUpdate,
     liveBegin, liveStep, liveTimeout, liveDayGame, counterOffer, roster, standard, payroll, standings, rotation, lim, money, worth, teamName, dateLabel, perf, pickLabel, release, teamMode,
     askYears, seed, rnd, SIM, simGame, emptyStats, grp, enforceRoster, get rngState() { return rngState; }, set rngState(v) { rngState = v; }
@@ -4125,6 +4132,10 @@ if (typeof module !== 'undefined') module.exports = ENGINE;
   function render() {
     if (!S) return startScreen();
     S.alerts = S.alerts || [];
+    if (ui.ctxS !== S || ui.ctxT !== S.userTeam) { // anderer Spielstand oder anderes Team: nichts Altes mitnehmen
+      const neu = ui.ctxS !== S; ui.ctxS = S; ui.ctxT = S.userTeam; clearTrade(); trade.partner = null; ui.finder = null; ui.block = null; ui.contract = null;
+      if (neu) { ui.rosterTeam = null; ['cmp', 'srchSlot', 'teamsSel', 'hallTeam', 'histTeam', 'faPage', 'calOff', 'astYear', 'champS', 'lmPrev'].forEach(k => { delete ui[k]; }); }
+    }
     if (S.legacy && S.legacy.needLook) S.legacy.needLook = false; // kein Pflicht-Avatar mehr
     if (ui.modalFn) ui.modal = ui.modalFn();
     else if (!ui.modal && S.alerts.length && !busy) { ui.alertOpen = true; ui.awIdx = 0; ui.modal = alertHTML(S.alerts[0]); }
@@ -5677,9 +5688,11 @@ if (typeof module !== 'undefined') module.exports = ENGINE;
     const u = S.userTeam;
     const closed = (S.phase === 'regular' && S.day > S.tradeDeadline) || ['playin', 'playoffs'].includes(S.phase);
     const others = Object.values(S.teams).filter(t => t.id !== u).sort((a, b) => a.city.localeCompare(b.city));
-    if (!trade.partner) trade.partner = others[0].id;
+    if (!S.teams[trade.partner] || trade.partner === u) { trade.partner = others[0].id; trade.bp.clear(); trade.bk.clear(); trade.result = null; }
     trade.feat = trade.feat || {};
     const pt = trade.partner;
+    [[trade.ap, u], [trade.bp, pt]].forEach(([x, t]) => [...x].forEach(id => { if (!S.players[id] || S.players[id].t !== t) { x.delete(id); trade.result = null; } }));
+    [[trade.ak, u], [trade.bk, pt]].forEach(([x, t]) => [...x].forEach(i => { if (!S.picks[i] || S.picks[i].owner !== t) { x.delete(i); trade.result = null; } }));
     const mode = ui.tradeMode || 'propose';
     const offer = () => ({ a: u, b: pt, ap: [...trade.ap], bp: [...trade.bp], ak: [...trade.ak], bk: [...trade.bk] });
     viewBind = () => {
@@ -5744,9 +5757,11 @@ if (typeof module !== 'undefined') module.exports = ENGINE;
     const u = S.userTeam; ui.block = ui.block || new Set(S.block || []);
     const mine = E.roster(S, u).sort((a, b) => b.ovr - a.ovr);
     let res = '';
+    [...ui.block].forEach(id => { if (!S.players[id] || S.players[id].t !== u) ui.block.delete(id); });
     if (ui.finder) {
-      const L = ui.finder.list;
-      if (!L.length) res = '<p class="warnbox">Kein Team hat ein passendes Angebot. Versuche andere Spieler oder einen Pick dazu.</p>';
+      const had = ui.finder.list.length, L = ui.finder.list = ui.finder.list.filter(x => E.offerLive(S, x.offer)); ui.finder.idx = Math.max(0, Math.min(L.length - 1, ui.finder.idx));
+      if (!L.length && (had || ui.finder.old)) { ui.finder.old = true; res = '<p class="warnbox">Diese Angebote sind nicht mehr aktuell, weil sich die Kader geändert haben. Such einfach nochmal.</p>'; }
+      else if (!L.length) res = '<p class="warnbox">Kein Team hat ein passendes Angebot. Versuche andere Spieler oder einen Pick dazu.</p>';
       else { const it = L[ui.finder.idx]; res = `<div class="fhead"><button class="btn sm" data-fnav="-1">◀</button><b>Angebot ${ui.finder.idx + 1} von ${L.length}</b><button class="btn sm" data-fnav="1">▶</button><span class="hint">${esc(tfull(it.offer.b))} · ${it.uv >= 0 ? 'für dich vorteilhaft' : 'fairer Gegenwert'}</span></div>${offerCols(it.offer)}<div class="row end"><button class="btn" id="fedit">Im Trade-Menü bearbeiten</button><button class="btn primary" id="facc">Annehmen</button></div>`; }
     }
     const blockNames = (S.block || []).map(id => S.players[id]).filter(Boolean);
